@@ -1,0 +1,38 @@
+Act as an expert Electromagnetic Simulation Engineer specializing in ANSYS Maxwell 3D automation.
+
+Write a complete, runnable IronPython 2.7 script for ANSYS Electronics Desktop (ANSYS Maxwell 3D) that builds, simulates, and extracts results for an ELP 64/10/50 planar inductor with zero external library dependencies.
+
+STRICT TECHNICAL REQUIREMENTS:
+1. Environment: Use native built-in IronPython 2.7 inside ANSYS Maxwell 3D (use ScriptEnv, oDesktop, oProject, oDesign, oEditor, and standard Python `math` only — DO NOT use pyaedt, numpy, or external packages).
+2. Centralized Parameters at Top of File (all dimensions in mm):
+   - core_len_x = 64.0
+   - win_span_x = 53.6
+   - core_depth_y = 50.8
+   - center_leg_x = 10.2
+   - half_core_z = 10.2
+   - half_win_z = 5.1
+   - air_gap_z = 0.5
+   - num_turns = 4
+   - cu_thick_z = 0.070
+   - layer_pitch_z = 0.50
+   - clear_in_xy = 1.5
+   - clear_out_x = 1.5
+   - i_peak_amp = 10.0
+   - freq_khz = 100.0
+3. Geometry (origin at center of assembled core pair & air gap midplane):
+   - Create a new 3D Maxwell Design with "EddyCurrent" solution type.
+   - Build symmetric top and bottom ELP 64/10/50 E-core halves separated by `air_gap_z`, assigned ferrite material (relative permeability = 2200, bulk conductivity = 0.1 S/m).
+   - Build `num_turns` stacked, closed rectangular planar copper rings concentric with the center leg, vertically centered around Z = 0, respecting `clear_in_xy` and `clear_out_x`. Assign "copper" material and enable eddy effects on all turns.
+   - Use the Section operation on the XZ plane (Y = 0) and Separate Bodies to extract a clean 2D cross-sectional terminal sheet on one side of each copper ring (delete the unused opposite-side sheet).
+4. Boundaries, Excitations & Setup:
+   - Create a 100% padded Vacuum Region around the assembly.
+   - Assign a solid CoilTerminal excitation to each extracted 2D section sheet with aligned current direction, and add all terminals in series to a single Winding named "Winding_Series" driven at `i_peak_amp` (A).
+   - Add a Matrix setup ("Matrix1") containing "Winding_Series".
+   - Add an EddyCurrent analysis setup ("Setup1") at `freq_khz` kHz, MaxPasses = 10, PercentError = 1.0, PercentRefinement = 30.
+5. Automated Solve & Result Display:
+   - Run `oDesign.AnalyzeAll()`.
+   - Programmatically query `Matrix1` to extract series Inductance L (convert to uH) and AC Resistance R (convert to mOhm).
+   - Compute Quality Factor Q = (2 * pi * f * L) / R.
+   - Print a clean formatted summary of L, R, and Q directly to the ANSYS Message Manager using `oDesktop.AddMessage(...)`.
+
+Ensure explicit unit strings ("mm", "A", "kHz") are passed to every Maxwell API call and name every solid/sheet deterministically.

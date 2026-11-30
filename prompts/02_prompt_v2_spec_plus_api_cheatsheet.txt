@@ -1,0 +1,90 @@
+Act as an expert ANSYS Maxwell 3D automation engineer.
+
+Write ONE complete, runnable script for the built-in IronPython 2.7 of ANSYS Electronics Desktop
+(Maxwell 3D, run via Tools > Run Script; verified on AEDT 2024 R1.1) that builds, solves and reports an ELP 64/10/50 planar inductor.
+
+HARD RULES
+- IronPython 2.7 syntax only: no f-strings, no type hints, no pathlib. ASCII characters only.
+- Allowed imports: ScriptEnv, math, os, csv, time, traceback. NO pyaedt, numpy, pandas.
+- Start with:  import ScriptEnv ; ScriptEnv.Initialize("Ansoft.ElectronicsDesktop") ; oDesktop.RestoreWindow()
+- Put every input in a CONFIG block at the top (lengths in mm). Pass explicit unit strings ("mm","A","kHz").
+- Name everything deterministically: Core_Top, Core_Bot, Turn_1..Turn_N, Term_1..Term_N, Coil_1..Coil_N.
+- Log progress and results with oDesktop.AddMessage("", "", 0, text). Wrap main() in try/except and
+  log traceback.format_exc() as severity 2.
+
+CONFIG (mm unless stated)
+core_len_x=64.0  win_span_x=53.6  core_depth_y=50.8  center_leg_x=10.2  half_core_z=10.2  half_win_z=5.1
+air_gap_z=0.5  core_mu_r=2200 (linear ferrite, sigma=0.1 S/m)
+num_turns=4  cu_thick_z=0.070  layer_pitch_z=0.50  clear_in_xy=1.5  clear_out_x=1.5
+(derived: trace_width = (win_span_x-center_leg_x)/2 - clear_in_xy - clear_out_x = 18.7)
+i_peak_amp=10.0 A  freq_khz=100.0  region_pad_pct=100  max_passes=10  pct_err=1.0  pct_refine=30
+winding_name="Winding_Series"  matrix_name="Matrix1"  setup_name="Setup1"
+
+GEOMETRY (origin = centre of core pair and air-gap midplane)
+- Core_Top / Core_Bot: mirror-image E-cores. Each = back plate (thickness half_core_z-half_win_z) + centre leg
+  + two outer legs (width (core_len_x-win_span_x)/2), united into one object. Halves separated by air_gap_z.
+- Turn_k: closed rectangular copper ring = outer box minus inner box, concentric with the centre leg,
+  inner edge = centre leg + clear_in_xy (X and Y), width = trace_width, stack centred on Z=0 with layer_pitch_z.
+- Vacuum Region with region_pad_pct % padding on all six sides.
+
+EXCITATION RECIPE
+1. Section each Turn_k on plane "ZX" (this is the Y=0 plane; AEDT plane names are XY, YZ, ZX - "XZ" fails with "Plane does not exist"), then SeparateBody. Keep the sheet whose vertices have X > 0
+   (decide by GetVertexIDsFromObject / GetVertexPosition, NEVER by name order), delete the other, rename to Term_k.
+2. One AssignCoilTerminal per Term_k, all with the same orientation, then ONE winding of type Current,
+   IsSolid=True, Current = i_peak_amp, and add all coils to it in series.
+3. Matrix1 containing the winding; EddyCurrent setup at freq_khz.
+4. Eddy effects ON for Turn_1..Turn_N ONLY, set with oBnd.SetEddyEffect(["NAME:Eddy Effect Setting",["NAME:EddyEffectVector",
+   ["NAME:Data","Object Name:=","Turn_1","Eddy Effect:=",True,"Displacement Current:=",False], ...]]).
+   Ferrite and Region are non-conductors in Maxwell: never enable eddy effects on them (solver error "Cannot set Eddy Effect for non-conductor object").
+
+VERIFIED API SHAPES - use exactly this structure (AEDT argument lists, "Key:=", value pairs)
+- oProject.InsertDesign("Maxwell 3D", name, soltype, "")
+    soltype = "EddyCurrent" on AEDT <= 2025 R1 and "AC Magnetic" on 2025 R2 or newer.
+    Read oDesktop.GetVersion() (e.g. "2025.2.0") and try the other name if the first one fails.
+- Material (use ONLY these keys; extra keys such as CoatingType/PermittivityType with values "Simple"/"None" are parsed as expressions and raise errors):
+  oProject.GetDefinitionManager().AddMaterial(["NAME:Ferrite_N87_lin","permittivity:=","1","permeability:=","2200","conductivity:=","0.1"])
+- oEditor.CreateBox(["NAME:BoxParameters","XPosition:=","-32mm","YPosition:=","-25.4mm","ZPosition:=","0.25mm",
+    "XSize:=","64mm","YSize:=","50.8mm","ZSize:=","5.1mm"],
+   ["NAME:Attributes","Name:=","Core_Top","Flags:=","","Color:=","(143 175 143)","Transparency:=",0.2,
+    "PartCoordinateSystem:=","Global","SolveInside:=",True,"MaterialValue:=",'"copper"',"UDMId:=","",
+    "SurfaceMaterialValue:=",'""',"ShellElement:=",False,"ShellElementThickness:=","0mm",
+    "IsMaterialEditable:=",True,"UseMaterialAppearance:=",False,"IsLightweight:=",False])
+- oEditor.Unite(["NAME:Selections","Selections:=","A,B,C"],["NAME:UniteParameters","KeepOriginals:=",False])
+- oEditor.Subtract(["NAME:Selections","Blank Parts:=","Turn_1","Tool Parts:=","Turn_1_hole"],
+    ["NAME:UniteParameters","KeepOriginals:=",False])
+- oEditor.Section(["NAME:Selections","Selections:=","Turn_1","NewPartsModelFlag:=","Model"],
+    ["NAME:SectionToParameters","CreateNewObjects:=",True,"SectionPlane:=","ZX","SectionCrossObject:=",False])
+- oEditor.SeparateBody(["NAME:Selections","Selections:=","Turn_1_Section1","NewPartsModelFlag:=","Model"],
+    ["CreateGroupsForNewObjects:=",False])
+- Find new sheets by diffing list(oEditor.GetObjectsInGroup("Sheets")) before and after (it can return None).
+- Rename: oEditor.ChangeProperty(["NAME:AllTabs",["NAME:Geometry3DAttributeTab",["NAME:PropServers","old"],
+    ["NAME:ChangedProps",["NAME:Name","Value:=","Term_1"]]]])
+- oBnd = oDesign.GetModule("BoundarySetup")
+  oBnd.AssignCoilTerminal(["NAME:Coil_1","Objects:=",["Term_1"],"Conductor number:=","1","Point out of terminal:=",False])
+  oBnd.AssignWindingGroup(["NAME:Winding_Series","Type:=","Current","IsSolid:=",True,"Current:=","10A",
+    "Resistance:=","0ohm","Inductance:=","0nH","Voltage:=","0V","ParallelBranchesNum:=","1"])
+  oBnd.AddWindingTerminals("Winding_Series",["Coil_1","Coil_2"])
+- oEditor.CreateRegion(["NAME:RegionParameters","+XPaddingType:=","Percentage Offset","+XPadding:=","100", ...same for -X,+Y,-Y,+Z,-Z],
+    ["NAME:Attributes","Name:=","Region","Flags:=","Wireframe#","Color:=","(143 175 143)","Transparency:=",0.75,
+     "PartCoordinateSystem:=","Global","UDMId:=","","MaterialValue:=",'"vacuum"',"SurfaceMaterialValue:=",'""',
+     "SolveInside:=",True,"IsMaterialEditable:=",True,"UseMaterialAppearance:=",False,"IsLightweight:=",False])
+- oDesign.GetModule("MaxwellParameterSetup").AssignMatrix(["NAME:Matrix1",["NAME:MatrixEntry",
+    ["NAME:MatrixEntry","Source:=","Winding_Series"]]])
+- oDesign.GetModule("AnalysisSetup").InsertSetup(oDesign.GetSolutionType(), ["NAME:Setup1","Enabled:=",True,
+    ["NAME:MeshLink","ImportMesh:=",False],"MaximumPasses:=",10,"MinimumPasses:=",2,"MinimumConvergedPasses:=",1,
+    "PercentRefinement:=",30,"SolveFieldOnly:=",False,"PercentError:=",1.0,"SolveMatrixAtLast:=",True,
+    "UseIterativeSolver:=",False,"RelativeResidual:=",1e-05,"NonLinearResidual:=",0.001,"SmoothBHCurve:=",False,
+    "Frequency:=","100kHz","HasSweepSetup:=",False,"UseHighOrderShapeFunc:=",False,"UseMuLink:=",False])
+- Save the project first (oProject.SaveAs(path, True) if it has never been saved), then oDesign.AnalyzeAll().
+
+RESULTS
+- oDesign.GetModule("ReportSetup").CreateReport(name, category, "Data Table", "Setup1 : LastAdaptive", [],
+    ["Freq:=",["All"]], ["X Component:=","Freq","Y Component:=",["Matrix1.L(Winding_Series,Winding_Series)"]])
+  category = "AC Magnetic" on 2025 R2+, "EddyCurrent" before; try the other if it fails.
+  Do the same for Matrix1.R(Winding_Series,Winding_Series). Then ExportToFile(name, csv_path), read it with the
+  csv module and take the unit from the "[...]" in the header (H/uH/nH, ohm/mOhm) and convert to SI.
+- Compute XL = 2*pi*f*L and Q = XL/R. Print L in uH, R in mOhm, XL in Ohm, Q (dimensionless) with AddMessage.
+- Also print a rough sanity check: Rdc of the rings from copper resistivity 1.724e-8 ohm*m.
+- If reading results fails, log a clear message telling the user to look at Results > Solution Data > Matrix.
+
+OUTPUT: one single code block with the full script, no explanations before or after.
