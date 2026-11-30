@@ -1,4 +1,4 @@
-# ELP 64/10/50 Planar Inductor - ANSYS Maxwell 3D Automation Kit
+# ELP 64/10/50 Planar Inductor - ANSYS Maxwell 3D Automation With Python
 
 Build, solve and read out a planar inductor in ANSYS Maxwell 3D with **one script and zero manual drawing**,
 using the IronPython that is already built into ANSYS Electronics Desktop (no pip, no PyAEDT).
