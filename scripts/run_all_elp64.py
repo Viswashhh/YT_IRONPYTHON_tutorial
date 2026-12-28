@@ -34,12 +34,12 @@ core_depth_y  = 50.8          # depth (c)
 center_leg_x  = 10.2          # center leg width (d)
 half_core_z   = 10.2          # one E-core half height (h)
 half_win_z    = 5.1           # leg height / window height per half (g)
-air_gap_z     = 1           # gap between the two halves  <-- try 1.0
+air_gap_z     = 0.5         # gap between the two halves  <-- try 1.0
 core_mu_r     = 2200.0        # linear relative permeability (ferrite N87)
 core_sigma    = 0.1           # S/m
 
 # --- 2. Planar winding (one closed copper ring per PCB layer) --------
-num_turns     = 6             # <-- try 6
+num_turns     = 4             # <-- try 6
 cu_thick_z    = 0.070         # 2 oz copper = 70 um
 layer_pitch_z = 0.50          # centre-to-centre layer spacing
 clear_in_xy   = 1.5           # clearance to centre leg (X and Y)

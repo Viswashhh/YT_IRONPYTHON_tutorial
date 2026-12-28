@@ -7,7 +7,7 @@ using the IronPython that is already built into ANSYS Electronics Desktop (no pi
 
 | Folder | What is inside | Use it for |
 |---|---|---|
-| `scripts/` | `01_create_elp64_core.py`, `02_create_planar_winding.py`, `03_solve_and_extract.py`, `run_all_elp64.py` | Run these in Maxwell |
+| `scripts/` | `01_create_elp64_core.py`, `02_create_planar_winding.py`, `03_solve_and_extract.py`, `run_all_elp64.py`, `claudecode.py` | Run these in Maxwell. `claudecode.py` is the script Claude wrote from prompt `01` |
 | `docs/` | Specification PDF + `Spec_Addendum.md` | The "single source of truth" you give to an AI. Read the addendum too: it lists three fixes found in real runs |
 | `prompts/` | `01_prompt_original_spec_only.txt`, `02_prompt_v2_spec_plus_api_cheatsheet.txt` | Generate your own script with Claude or another LLM |
 
@@ -21,11 +21,12 @@ Prefer step by step? Run `01`, then `02`, then `03` on the same design.
 
 ## Change the design
 
-Open `run_all_elp64.py` in any editor and edit only the **CONFIG BLOCK** at the top, e.g.
+The scripts start at `air_gap_z = 0.5` and `num_turns = 4`. Open `run_all_elp64.py` in any editor and edit only the **CONFIG BLOCK** at the top, e.g.
 `air_gap_z = 1.0` and `num_turns = 6`. Save, run again. Each run creates a new design, and
 `elp64_runs_log.csv` (in `~/ELP64_Maxwell_Demo` unless you set `OUTPUT_DIR`) collects one row per run.
 
-**Convergence note (test runs only):** with the default 1 % target and 10 passes, Maxwell may stop before converging
+**Convergence note:** the scripts and the video use a 1 % target and 10 passes. With these settings Maxwell may stop with the warning
+"Adaptive Passes did not converge"
 because the mesh is automatic and coarse. Setting `pct_err = 10.0` lets the demo finish and is a **workaround for quick test runs only**.
 Numbers from a 10 % run are not design-grade. For serious work, set the mesh properly (see Homework below) and go back to 1 %.
 
@@ -72,7 +73,7 @@ Share your solution as a pull request or a comment and it may be featured in a f
 
 | AEDT version | Scripts | Result |
 |---|---|---|
-| 2024 R1.1 (solution type "Eddy Current") | 01, 02, 03 in sequence, and `run_all_elp64.py` | All ran fine (test runs used `pct_err = 10`) |
+| 2024 R1.1 (solution type "Eddy Current") | 01, 02, 03 in sequence, `run_all_elp64.py`, and `claudecode.py` | All ran fine. The video runs used `pct_err = 1.0` with 10 passes and gave the convergence warning |
 | 2025 R2 or newer ("AC Magnetic") | any | **Not yet tested.** The code handles the rename; please report your result |
 
 Not yet verified by the author: the v2 prompt on a live LLM.
